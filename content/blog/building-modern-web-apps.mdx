@@ -1,0 +1,344 @@
+---
+title: Building Modern Web Applications with Next.js
+description: A comprehensive guide to building performant, scalable web applications using Next.js, React Server Components, and modern tooling.
+image: /images/blog/blog-post-1.jpg
+date: "2023-04-15"
+authors:
+  - shadcn
+---
+
+Building modern web applications requires a solid understanding of the latest tools and patterns. In this post, we'll explore how to leverage Next.js 13, React Server Components, and modern development practices to create fast, maintainable applications.
+
+## Getting Started
+
+Before diving into the code, let's set up our development environment. You'll need Node.js 18+ and a package manager like pnpm.
+
+```bash
+npx create-next-app@latest my-app --typescript --tailwind --app
+cd my-app
+pnpm dev
+```
+
+This scaffolds a new Next.js project with TypeScript and Tailwind CSS configured out of the box.
+
+## Project Structure
+
+A well-organized project structure is crucial for maintainability. Here's a recommended layout for Next.js 13 applications:
+
+```
+├── app/
+│   ├── (auth)/
+│   │   ├── login/
+│   │   └── register/
+│   ├── (dashboard)/
+│   │   ├── layout.tsx
+│   │   └── page.tsx
+│   ├── api/
+│   ├── layout.tsx
+│   └── page.tsx
+├── components/
+│   ├── ui/
+│   └── shared/
+├── lib/
+├── styles/
+└── content/
+```
+
+### Route Groups
+
+Route groups (folders wrapped in parentheses) allow you to organize routes without affecting the URL structure. This is particularly useful for separating authenticated and public routes.
+
+### Layouts
+
+Layouts in Next.js 13 are shared UI components that wrap child pages. They preserve state and avoid unnecessary re-renders:
+
+```tsx
+export default function DashboardLayout({
+  children,
+}: {
+  children: React.ReactNode
+}) {
+  return (
+    <div className="flex min-h-screen">
+      <aside className="w-64 border-r">
+        <Navigation />
+      </aside>
+      <main className="flex-1 p-6">{children}</main>
+    </div>
+  )
+}
+```
+
+## Server Components
+
+React Server Components are the default in Next.js 13's App Router. They run only on the server and reduce the JavaScript sent to the client.
+
+### Data Fetching
+
+Server Components can fetch data directly without `useEffect` or client-side state management:
+
+```tsx
+async function BlogPosts() {
+  const posts = await db.post.findMany({
+    orderBy: { createdAt: "desc" },
+    take: 10,
+  })
+
+  return (
+    <ul>
+      {posts.map((post) => (
+        <li key={post.id}>
+          <h3>{post.title}</h3>
+          <p>{post.excerpt}</p>
+        </li>
+      ))}
+    </ul>
+  )
+}
+```
+
+### Streaming and Suspense
+
+You can progressively render UI using Suspense boundaries:
+
+```tsx
+import { Suspense } from "react"
+
+export default function Page() {
+  return (
+    <div>
+      <h1>Dashboard</h1>
+      <Suspense fallback={<Skeleton />}>
+        <Analytics />
+      </Suspense>
+      <Suspense fallback={<Skeleton />}>
+        <RecentActivity />
+      </Suspense>
+    </div>
+  )
+}
+```
+
+## Styling with Tailwind CSS
+
+Tailwind CSS pairs exceptionally well with component-based architectures. Combined with `class-variance-authority`, you can create reusable, type-safe component variants:
+
+```tsx
+import { cva, type VariantProps } from "class-variance-authority"
+
+import { cn } from "@/lib/utils"
+
+const buttonVariants = cva(
+  "inline-flex items-center justify-center rounded-md text-sm font-medium transition-colors focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50",
+  {
+    variants: {
+      variant: {
+        default: "bg-primary text-primary-foreground hover:bg-primary/90",
+        destructive:
+          "bg-destructive text-destructive-foreground hover:bg-destructive/90",
+        outline:
+          "border border-input hover:bg-accent hover:text-accent-foreground",
+        ghost: "hover:bg-accent hover:text-accent-foreground",
+      },
+      size: {
+        default: "h-10 px-4 py-2",
+        sm: "h-9 rounded-md px-3",
+        lg: "h-11 rounded-md px-8",
+      },
+    },
+    defaultVariants: {
+      variant: "default",
+      size: "default",
+    },
+  }
+)
+
+interface ButtonProps
+  extends React.ButtonHTMLAttributes<HTMLButtonElement>,
+    VariantProps<typeof buttonVariants> {}
+
+function Button({ className, variant, size, ...props }: ButtonProps) {
+  return (
+    <button
+      className={cn(buttonVariants({ variant, size, className }))}
+      {...props}
+    />
+  )
+}
+```
+
+## Content Management with MDX
+
+MDX allows you to write JSX directly in your Markdown files. This is perfect for documentation and blog posts that need interactive elements.
+
+### Setting Up Contentlayer
+
+Contentlayer transforms your MDX content into type-safe data that can be imported directly into your components:
+
+```typescript
+import { defineDocumentType, makeSource } from "contentlayer/source-files"
+
+export const Post = defineDocumentType(() => ({
+  name: "Post",
+  filePathPattern: `blog/**/*.mdx`,
+  contentType: "mdx",
+  fields: {
+    title: { type: "string", required: true },
+    description: { type: "string" },
+    date: { type: "date", required: true },
+    published: { type: "boolean", default: true },
+  },
+}))
+
+export default makeSource({
+  contentDirPath: "./content",
+  documentTypes: [Post],
+})
+```
+
+### Syntax Highlighting
+
+For code blocks, `rehype-pretty-code` powered by Shiki provides VS Code-quality syntax highlighting at build time:
+
+```javascript
+// rehype-pretty-code configuration
+const options = {
+  theme: "github-dark",
+  onVisitLine(node) {
+    if (node.children.length === 0) {
+      node.children = [{ type: "text", value: " " }]
+    }
+  },
+  onVisitHighlightedLine(node) {
+    node.properties.className.push("line--highlighted")
+  },
+}
+```
+
+## Performance Optimization
+
+### Image Optimization
+
+Next.js provides automatic image optimization through the `Image` component:
+
+```tsx
+import Image from "next/image"
+
+export function Hero() {
+  return (
+    <Image
+      src="/hero.jpg"
+      alt="Hero image"
+      width={1200}
+      height={630}
+      priority
+      className="rounded-lg"
+    />
+  )
+}
+```
+
+### Caching Strategies
+
+Next.js 13 introduces granular caching controls:
+
+- **Static Rendering**: Pages are rendered at build time and cached on CDN
+- **Dynamic Rendering**: Pages are rendered at request time
+- **ISR (Incremental Static Regeneration)**: Pages are revalidated after a set interval
+
+```tsx
+// Revalidate every 60 seconds
+export const revalidate = 60
+
+async function getLatestPosts() {
+  const res = await fetch("https://api.example.com/posts", {
+    next: { revalidate: 60 },
+  })
+  return res.json()
+}
+```
+
+## Testing
+
+A robust testing strategy ensures your application works correctly across changes.
+
+### Unit Testing with Vitest
+
+```typescript
+import { render, screen } from "@testing-library/react"
+import { describe, expect, it } from "vitest"
+
+import { Button } from "@/components/ui/button"
+
+describe("Button", () => {
+  it("renders with default variant", () => {
+    render(<Button>Click me</Button>)
+    const button = screen.getByRole("button")
+    expect(button).toHaveClass("bg-primary")
+  })
+
+  it("renders with destructive variant", () => {
+    render(<Button variant="destructive">Delete</Button>)
+    const button = screen.getByRole("button")
+    expect(button).toHaveClass("bg-destructive")
+  })
+})
+```
+
+### End-to-End Testing with Playwright
+
+```typescript
+import { expect, test } from "@playwright/test"
+
+test("user can navigate to blog post", async ({ page }) => {
+  await page.goto("/blog")
+  await page.click("text=Building Modern Web Apps")
+
+  await expect(page).toHaveURL(/\/blog\/building-modern-web-apps/)
+  await expect(page.locator("h1")).toContainText("Building Modern Web Apps")
+})
+```
+
+## Deployment
+
+Next.js applications can be deployed to various platforms. Vercel provides the most seamless experience with automatic previews and edge functions:
+
+```bash
+# Install Vercel CLI
+pnpm add -g vercel
+
+# Deploy to production
+vercel --prod
+```
+
+For self-hosted deployments, you can use Docker:
+
+```dockerfile
+FROM node:18-alpine AS builder
+WORKDIR /app
+COPY package.json pnpm-lock.yaml ./
+RUN corepack enable && pnpm install --frozen-lockfile
+COPY . .
+RUN pnpm build
+
+FROM node:18-alpine AS runner
+WORKDIR /app
+COPY --from=builder /app/.next/standalone ./
+COPY --from=builder /app/.next/static ./.next/static
+COPY --from=builder /app/public ./public
+
+EXPOSE 3000
+CMD ["node", "server.js"]
+```
+
+## Conclusion
+
+Building modern web applications with Next.js 13 provides an excellent developer experience while delivering outstanding performance to end users. The combination of Server Components, streaming, and the App Router creates a powerful foundation for any web application.
+
+Key takeaways:
+
+- Use Server Components by default, Client Components only when needed
+- Leverage Tailwind CSS with CVA for scalable styling
+- Use MDX with Contentlayer for type-safe content management
+- Implement proper caching strategies for optimal performance
+- Write tests at every level of your application
